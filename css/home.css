@@ -1,0 +1,133 @@
+.wrap {width:min(1180px,88%);margin:auto}
+.top {background:#0c1229f7;position:sticky;top:0;z-index:5;border-bottom:1px solid #ffffff10}
+.top .wrap,nav,nav a,.hero p,.start,.progress,.libraryHead,footer,.entry,.group h2 {display:flex;align-items:center}
+.top .wrap {height:68px;gap:clamp(32px,6vw,95px)}
+nav {height:100%;gap:clamp(24px,3vw,48px)}
+nav a {gap:9px;height:100%;position:relative;color:#c3cce4;font-weight:550}
+nav a[aria-current],nav a:hover {color:var(--gold)}
+nav a[aria-current]::after {content:"";position:absolute;inset:auto 0 -1px;height:3px;background:#ffca59;box-shadow:0 -2px 15px #ffb83342}
+.search {background:#19223d;border:1px solid #303c5e;margin-left:auto;width:245px;height:38px;gap:10px}
+.search kbd {margin-left:auto}
+.hero {
+  /* 让插画与两侧渐变共用同一宽度，宽屏上始终以地图中线为准。 */
+  --scene-width:clamp(1100px,95vw,1310px);
+  --scene-size:var(--scene-width) auto;
+  --scene-position:center 38%;
+  --shade:linear-gradient(90deg,#0a1230 23%,#0a1230ee 34%,transparent 50%,transparent 86%,#0a1230 100%);
+  background:linear-gradient(#0a123010 78%,var(--bg)),
+    var(--shade) center/var(--scene-width) 100% no-repeat,
+    url(../assets/campus-study.png) var(--scene-position)/var(--scene-size) no-repeat,#0a1230;
+  height:clamp(310px,27vw,384px);display:flex;
+}
+.hero .wrap {padding-bottom:10px}
+.hero h1 {font-size:clamp(42px,4vw,66px);font-weight:900;letter-spacing:.05em;color:#fff8e2;line-height:1.38;text-shadow:0 4px 0 #40386c,0 5px 22px #060d33}
+.hero h1 svg {width:.85em;vertical-align:top;margin:0 0 0 .24em;shape-rendering:crispEdges}
+.hero p {margin:14px 0 32px;gap:20px;color:#d8e3ff;font-size:17px;font-weight:500;letter-spacing:.04em}
+.hero i {height:15px;width:1px;background:#7481aa}
+.hero .icon {color:#b8caff}
+.start {gap:22px}
+#start {height:46px;min-width:158px;font-size:17px;gap:16px;letter-spacing:.06em;border-radius:9px}
+#start .icon {color:inherit;stroke-width:2.4}
+#position {max-width:33%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 4px #030922;color:#d8e3ff}
+#world {background:radial-gradient(ellipse at 50% 45%,#17244775,transparent 65%)}
+.progress {gap:20px;color:var(--muted);font-size:14px;height:64px;padding:0 22px;background:#151e38e6;border:1px solid #2a3756;border-radius:13px;position:relative;z-index:1}
+.progress h2 {font-size:16px;color:var(--ink)}
+.progress .i-flag {color:var(--gold);fill:#ffbb3936}
+.progress b {color:var(--gold);font-size:17px;font-variant-numeric:tabular-nums}
+#meter {display:flex;flex:1;align-items:center}
+#meter button {flex:1;padding:12px 1.5px}
+#meter button:after {content:'';display:block;background:linear-gradient(to right,#ffd06e var(--pct),#324162 var(--pct));height:8px;border-radius:2px}
+#meter button:hover:after {background:#83baf4}
+#locate {border-left:1px solid var(--line);padding:0 0 0 20px;border-radius:0;min-height:22px}
+#locate:hover {color:white;background:none}
+#reset {width:30px}
+.atlas {position:relative;padding-top:36px;--cols:5;--size:66px;--gap:168px}
+.atlas:before {position:absolute;content:'';inset:0 -3%;pointer-events:none;opacity:.2;background:url(../assets/stars.svg) 0 0/640px 400px}
+#trail {position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#trail path {stroke:#3c4e73;stroke-width:2;stroke-dasharray:4 8;stroke-linecap:round;fill:none}
+#trail path.passed {stroke:#448579}
+#islands {display:grid;grid-template-columns:repeat(var(--cols),1fr);grid-auto-rows:var(--gap);position:relative;z-index:1}
+.island {display:flex;flex-direction:column;align-items:center;justify-self:center;align-self:start;position:relative;max-width:calc(100% - 14px);text-align:center;border-radius:10px;scroll-margin:95px 0;line-height:1.45}
+.sprite {display:block;flex-shrink:0;width:var(--size);height:var(--size);filter:saturate(.52) brightness(.8);opacity:.88;transition:filter .2s,opacity .2s}
+.sprite.mascot {object-fit:contain;opacity:.96}
+.island.current .sprite {filter:saturate(.72) brightness(.88);opacity:1}
+.island:is(:hover,:focus-visible) .sprite {filter:saturate(.82) brightness(.96);opacity:1}
+.number {font-size:13px;font-weight:500;color:#a1b1ce;margin-top:5px;display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
+.island strong {font-weight:650;font-size:17px;text-wrap:balance;margin-top:11px}
+.finished .number {color:var(--good)}
+.island.current,.current .number,.island:hover {color:var(--gold)}
+.current .number:before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor;margin-right:2px}
+#preview {position:fixed;z-index:8;background:#151926eb;backdrop-filter:blur(14px);width:286px;border:1px solid #3b4867;box-shadow:0 18px 50px #03071ba6;border-radius:14px;padding:12px;pointer-events:none}
+#preview canvas {width:260px;height:160px;border-radius:8px}
+#preview h3 {font-size:16px;margin:7px 4px 3px}
+#preview p {color:var(--muted);font-size:13px;margin:0 4px 4px}
+#library {min-height:75vh}
+.libraryHead {justify-content:space-between;margin:40px 0 22px}
+.libraryHead h1 {font-size:29px}
+.libraryHead small {font-size:15px;color:var(--muted);margin-left:14px;font-weight:400}
+select {background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.group {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 16px;border-top:1px solid var(--line);padding:22px 0 32px}
+.group h2 {grid-column:1/-1;gap:14px;font-size:19px;margin-bottom:6px}
+.group .sprite {--size:35px}
+.group h2 small {font-size:15px;color:var(--gold);margin-right:14px}
+.entry {background:var(--panel);border:1px solid var(--line);padding:0 7px 0 16px;border-radius:10px}
+.entry:hover {border-color:#566a99}
+.entry a {flex:1;padding:15px 0}
+.entry a:hover,.group h2 a:hover {color:var(--gold)}
+.entry .i-check {color:var(--good);margin-left:6px}
+footer.wrap {border-top:1px solid var(--line);color:var(--muted);font-size:14px;justify-content:space-between;padding:20px 0 32px}
+@media(max-width:1110px){
+  .wrap {width:92%}
+  .search {width:205px}
+  .top .wrap {gap:4vw}
+  .hero {--scene-width:100%;--scene-size:cover;--scene-position:80% center;--shade:linear-gradient(90deg,#0a1230 10%,#0a1230aa 34%,transparent 56%)}
+  .atlas {--cols:4;--size:61px;--gap:164px}
+  .progress {gap:13px;padding:0 14px}
+  .group {grid-template-columns:1fr 1fr}
+}
+@media(max-width:870px){
+  .atlas {--cols:3}
+  .search {width:40px}
+  .search span,.search kbd,#chaptersDone {display:none}
+  .hero {height:270px}
+  .hero h1 {font-size:37px}
+  .hero p {font-size:15px}
+  #position {display:none}
+}
+@media(max-width:680px){
+  .top .wrap {height:97px;display:grid;grid-template-columns:1fr auto;grid-template-rows:54px 43px;gap:0}
+  .brand {justify-self:start;font-size:19px;gap:8px}
+  .brand img {width:30px}
+  nav {grid-area:2/1/3/-1;justify-content:space-around;gap:0}
+  nav a {font-size:14px;gap:5px}
+  .search {background:none;border:0;font-size:19px;height:36px}
+  .hero {height:230px;--scene-position:78% center;--shade:linear-gradient(90deg,#0a1230f2 4%,#0a1230ce max(170px,36%),transparent max(240px,62%))}
+  .hero .wrap {padding:0}
+  .hero h1 {font-size:clamp(25px,6.5vw,34px)}
+  .hero h1 svg {display:none}
+  .hero p {font-size:13px;gap:8px;letter-spacing:0;margin:8px 0 22px}
+  .hero p .icon {display:none}
+  #start {min-width:120px;min-height:36px;height:38px;font-size:14px;gap:12px}
+  .progress {display:grid;grid-template-columns:auto 1fr auto auto;gap:0 10px;height:78px;font-size:12px;padding:7px 12px}
+  .progress h2 {font-size:14px;gap:5px}
+  .progress b {font-size:14px}
+  #locate {padding:0;font-size:12px;border:0;gap:4px}
+  #meter {grid-area:2/1/3/-1}
+  #meter button {padding:7px 1px}
+  #meter button:after {height:6px}
+  .atlas {--cols:2;--size:53px;--gap:146px}
+  .island strong {font-size:15px;max-width:155px;margin-top:9px}
+  .number {font-size:12px}
+  .group {grid-template-columns:1fr}
+  .group h2 {gap:9px;font-size:16px}
+  .libraryHead h1 {font-size:22px}
+  select {padding:7px}
+  .libraryHead {margin:25px 0 18px}
+}
+@media(max-width:400px){
+  .hero {height:200px}
+  .progress {gap:0 5px;padding:6px 8px}
+  #locate .icon {display:none}
+}
+.sprite:not(.mascot):before {content:"";display:block;width:100%;height:100%;background:url(../assets/islands.png) var(--x) var(--y)/501.6% no-repeat;clip-path:polygon(var(--clip) 0,99% 0,99% 82%,77% 94%,65% 100%,29% 100%,var(--clip) 85%)}
+@media(max-width:680px){.hero p{text-shadow:0 1px 6px #000,0 1px 3px #000}}

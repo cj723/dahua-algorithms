@@ -1,4 +1,4 @@
-// 大话算法 v2 — 共享执行引擎
+// 大话算法 v3 — 共享执行引擎
 'use strict';
 
 class TraceEngine {
@@ -21,7 +21,7 @@ class TraceEngine {
     this.prevStepData = null;
     this.fullArrayState = {};  // 维护完整数组状态（workaround for auto_instrument sizeof bug）
 
-    this.codeFontSize = parseInt(localStorage.getItem('dh_font_size')) || 15;
+    this.codeFontSize = parseInt(DHLearning.get('dh3_font_size')) || 15;
     this._apply_font_size();
     this.loopSkipConfig = { windowSize: 6, minRepeat: 4, skipAhead: 10, minStepsToSkip: 15 };
   }
@@ -47,25 +47,12 @@ class TraceEngine {
       }
     }
     this.algo = algo;
-    this.fullArrayState = {};
-    for (const [k, v] of Object.entries(algo.initial_data || {})) {
-      if (Array.isArray(v)) {
-        this.fullArrayState[k] = [...v];
-      }
-    }
+    this.breakpoints.clear();
+    this.showSecondary = false;
+    this.codeBody.scrollTo(0, 0);
     this._init_code_panel();
-    this._init_renderer();
     document.getElementById('step-total').textContent = algo.steps.length;
     this.reset();
-    if (typeof NoVisualizationRenderer !== 'undefined' &&
-        this.renderer instanceof NoVisualizationRenderer) {
-      this.renderer.render({}, null);
-    }
-    requestAnimationFrame(() => {
-      if (this.algo === algo && this.currentStep >= 0) {
-        this.go_to_step(this.currentStep);
-      }
-    });
   }
 
   // 合并部分数组到完整数组状态
@@ -109,7 +96,6 @@ class TraceEngine {
       this.renderer = new LinkedListRenderer(this.canvas.id);
     } else if (rendererType === 'array' && typeof ArrayBarRenderer !== 'undefined') {
       this.renderer = new ArrayBarRenderer(this.canvas.id);
-      this.renderer.set_initial_data(this.algo.initial_data || {});
     } else if (rendererType === 'scalar' && typeof ScalarStateRenderer !== 'undefined') {
       this.renderer = new ScalarStateRenderer(this.canvas.id);
     } else if (typeof NoVisualizationRenderer !== 'undefined') {
@@ -173,20 +159,10 @@ class TraceEngine {
       div.dataset.line = i;
       div.innerHTML = `<button type="button" class="line-num" data-line="${i}" aria-label="在第 ${i + 1} 行切换断点">${i+1}</button><div class="line-content">${this._hl(line)}</div>`;
       div.querySelector('.line-num').addEventListener('click', e => {
-        e.stopPropagation();
         this._toggle_bp(i);
       });
       this.codeBody.appendChild(div);
     });
-    // 切换算法后恢复已设置的断点红点
-    for (const l of this.breakpoints) {
-      const el = this.codeBody.querySelector(`.line-num[data-line="${l}"]`);
-      if (el && !el.querySelector('.breakpoint')) {
-        const d = document.createElement('div');
-        d.className = 'breakpoint';
-        el.appendChild(d);
-      }
-    }
   }
 
   _hl(s) {
@@ -207,6 +183,7 @@ class TraceEngine {
     document.querySelectorAll('.line-num').forEach(el => {
       const l = parseInt(el.dataset.line);
       const dot = el.querySelector('.breakpoint');
+      el.setAttribute("aria-pressed",String(this.breakpoints.has(l)));
       if (this.breakpoints.has(l)) { if (!dot) { const d=document.createElement('div'); d.className='breakpoint'; el.appendChild(d); } }
       else { if (dot) dot.remove(); }
     });
@@ -215,40 +192,20 @@ class TraceEngine {
   _highlight_line(line) {
     document.querySelectorAll('.code-line').forEach(el => el.classList.remove('active'));
     const t = document.querySelector(`.code-line[data-line="${line}"]`);
+    const hint = document.getElementById('line-hint');
+    hint.hidden = !!t;
+    hint.title = t ? '' : '轨迹行号 ' + (line + 1) + ' 超出当前代码范围';
     if (t) {
       t.classList.add('active');
       const c = this.codeBody;
-      const top = t.offsetTop - c.offsetTop;
+      const top = t.offsetTop;
       if (top < c.scrollTop || top > c.scrollTop + c.clientHeight - 30) c.scrollTop = top - c.clientHeight / 3;
     }
   }
 
-  // 标记所有 trace 从未触及的源码行（变量声明、初始化等）
-  _mark_all_setup_lines() {
-    const touched = new Set();
-    for (const s of this.algo.steps) {
-      if (s.line) touched.add(s.line - 1);  // 转为 0-indexed
-    }
-    // 收集连续的未触及行为"设置段"
-    for (let i = 0; i < this.algo.source.length; i++) {
-      if (!touched.has(i)) {
-        const el = document.querySelector(`.code-line[data-line="${i}"]`);
-        if (el) el.classList.add('setup');
-      }
-    }
-  }
-
-  // 标记跳过的"设置"行（用于步骤间大跳跃提示）
-  _mark_setup_lines(prevLine0, currLine0) {
-    for (let l = prevLine0 + 1; l < currLine0; l++) {
-      const el = document.querySelector(`.code-line[data-line="${l}"]`);
-      if (el) el.classList.add('setup');
-    }
-  }
-
   _mark_executed() {
-    document.querySelectorAll('.code-line').forEach(el => {
-      if (this.executedLines.has(parseInt(el.dataset.line))) el.classList.add('executed');
+    this.codeBody.querySelectorAll('.code-line').forEach(el => {
+      el.classList.toggle('executed', this.executedLines.has(Number(el.dataset.line)));
     });
   }
 
@@ -299,54 +256,37 @@ class TraceEngine {
       }
     });
 
-    if (primary.length) {
-      const sec = document.createElement('div'); sec.className = 'var-section';
-      sec.innerHTML = '<div class="var-section-title">📌 主要变量</div>';
-      const row = document.createElement('div'); row.className = 'var-row';
-      primary.forEach(p => {
-        if (p.items) {
-          p.items.forEach(item => {
-            const d = document.createElement('div');
-            d.className = 'var-item' + (item.changed ? ' var-changed' : '') + (item.highlight ? ' var-highlight' : '');
-            d.innerHTML = `<span class="var-name">${item.key}</span> = <span class="var-val">${item.val}</span>`;
-            row.appendChild(d);
-          });
-        } else {
-          const d = document.createElement('div');
-          d.className = 'var-item' + (p.changed ? ' var-changed' : '');
-          d.innerHTML = `<span class="var-name">${p.name}</span> = <span class="var-val">${p.val}</span>`;
-          row.appendChild(d);
+    const renderRow = groups => {
+      const row = document.createElement('div');
+      row.className = 'var-row';
+      for (const group of groups) {
+        for (const item of group.items || [group]) {
+          const cell = document.createElement('div');
+          cell.className = 'var-item' + (item.changed ? ' var-changed' : '') + (item.highlight ? ' var-highlight' : '');
+          const name = document.createElement('span'), value = document.createElement('span');
+          name.className = 'var-name';
+          value.className = 'var-val';
+          name.textContent = item.key || item.name;
+          value.textContent = String(item.val);
+          cell.append(name,' = ',value);
+          row.append(cell);
         }
-      });
-      sec.appendChild(row); this.varGrid.appendChild(sec);
-    }
-
+      }
+      return row;
+    };
+    if (primary.length) this.varGrid.append(renderRow(primary));
     if (secondary.length) {
-      const count = secondary.reduce((s, x) => s + (x.items ? x.items.length : 1), 0);
-      const tog = document.createElement('div'); tog.className = 'var-toggle';
-      tog.textContent = `▸ 其他变量 (${count})`;
-      tog.style.cursor = 'pointer';
-      const row = document.createElement('div'); row.className = 'var-row'; row.style.display = 'none';
-      secondary.forEach(s => {
-        if (s.items) {
-          s.items.forEach(item => {
-            const d = document.createElement('div');
-            d.className = 'var-item' + (item.changed ? ' var-changed' : '') + (item.highlight ? ' var-highlight' : '');
-            d.innerHTML = `<span class="var-name">${item.key}</span> = <span class="var-val">${item.val}</span>`;
-            row.appendChild(d);
-          });
-        } else {
-          const d = document.createElement('div');
-          d.className = 'var-item' + (s.changed ? ' var-changed' : '');
-          d.innerHTML = `<span class="var-name">${s.name}</span> = <span class="var-val">${s.val}</span>`;
-          row.appendChild(d);
-        }
-      });
-      tog.addEventListener('click', () => {
-        const h = row.style.display === 'none'; row.style.display = h ? 'flex' : 'none';
-        tog.textContent = (h ? '▾' : '▸') + ` 其他变量 (${count})`;
-      });
-      this.varGrid.appendChild(tog); this.varGrid.appendChild(row);
+      const toggle = document.createElement('button');
+      const row = renderRow(secondary);
+      toggle.className = 'var-toggle';
+      const update = () => {
+        row.hidden = !this.showSecondary;
+        toggle.setAttribute('aria-expanded', String(this.showSecondary));
+        toggle.textContent = (row.hidden ? '▸' : '▾') + ' 其他变量 (' + row.childElementCount + ')';
+      };
+      toggle.onclick = () => { this.showSecondary = !this.showSecondary; update(); };
+      update();
+      this.varGrid.append(toggle,row);
     }
   }
 
@@ -402,7 +342,7 @@ class TraceEngine {
   }
 
   _render_viz(step, prevStep, prevState) {
-    if (!this.renderer) return;
+    if (!this.renderer || !this.canvas.clientWidth || !this.renderer.width) return;
     // 用调用栈推断当前函数（普通 step 没有 func 字段）
     const func = step.func || (this.callStack.length > 0 ? this.callStack[this.callStack.length - 1] : null);
     const stepData = {
@@ -434,7 +374,7 @@ class TraceEngine {
     // 累积显示到当前步骤为止的输出
     const visible = outputs.filter(o => o.after_step <= stepIdx + 1);
     if (visible.length === 0) {
-      outputEl.innerHTML = '<div class="output-line" style="color:#525860;">（暂无输出）</div>';
+      outputEl.innerHTML = '<div class="output-line idle">暂无输出</div>';
       return;
     }
     outputEl.innerHTML = visible.map(o => `<div class="output-line">${this._escape_html(o.text)}</div>`).join('');
@@ -448,126 +388,97 @@ class TraceEngine {
   }
 
   _render_call_stack() {
-    let h = '<div class="callstack-title">📚 调用栈</div>';
-    this.callStack.forEach(f => h += `<div class="callstack-item">${f}</div>`);
-    this.callstackEl.innerHTML = h;
+    this.callstackEl.replaceChildren();
+    if (!this.callStack.length) return;
+    this.callstackEl.textContent = '调用栈';
+    this.callStack.forEach(f => {
+      const el = document.createElement('span');
+      el.className = 'callstack-item';
+      el.textContent = f;
+      this.callstackEl.append(el);
+    });
+    this.callstackEl.scrollLeft = this.callstackEl.scrollWidth;
+  }
+
+  // 使用同一个归并过程处理顺序播放、回退、拖动和恢复，不重复应用 enter/exit。
+  _apply_step(step, changed) {
+    if (step.type === 'skip') return;
+    for (const [key,value] of Object.entries(step.vars)) {
+      if (changed && JSON.stringify(this.state[key]) !== JSON.stringify(value)) changed.push(key);
+      const info = this.algo.var_classes[key];
+      this.state[key] = info?.type === 'array' && Array.isArray(value)
+        ? this._merge_array(key, value) : value;
+    }
+    if (step.type === 'enter') this.callStack.push(step.func);
+    else if (step.type === 'exit') this.callStack.pop();
+    if (step.line > 0) this.executedLines.add(step.line - 1);
   }
 
   go_to_step(idx) {
-    if (!this.algo||idx<0||idx>=this.algo.steps.length) return;
-    this.currentStep = idx;
-    const step = this.algo.steps[idx];
-    if (step.type === 'skip') {
-      this._show_skip_toast(`⏭ 跳过 ${step.skipped} 步（循环重复）`);
-      if (idx + 1 < this.algo.steps.length) this.go_to_step(idx + 1);
-      return;
+    if (!this.algo || idx < 0 || idx >= this.algo.steps.length) return;
+    const steps = this.algo.steps;
+    if (steps[idx].type === 'skip') {
+      this._show_skip_toast('轨迹已省略 ' + steps[idx].skipped + ' 步重复循环');
+      idx += idx < this.currentStep ? -1 : 1;
     }
-    const prevStep = idx > 0 ? this.algo.steps[idx - 1] : null;
-    // 保存应用步骤前的状态快照，供 renderer 做前后比较
+    if (idx === this.currentStep) return;
+    if (idx < this.currentStep) this._rewind();
+    for (let i = this.currentStep + 1; i < idx; i++) this._apply_step(steps[i]);
     const prevState = this._snapshot_state();
     const changed = [];
-    Object.entries(step.vars).forEach(([k,v]) => {
-      if (JSON.stringify(this.state[k])!==JSON.stringify(v)) changed.push(k);
-      // 数组类型做合并处理
-      const info = (this.algo.var_classes || {})[k] || {};
-      if (info.type === 'array' && Array.isArray(v)) {
-        this.state[k] = this._merge_array(k, v);
-      } else {
-        this.state[k] = v;
-      }
-    });
-    if (step.type==='enter') this.callStack.push(step.func);
-    else if (step.type==='exit') this.callStack.pop();
-    const line0 = (step.line || 0) - 1;
-    if (line0 >= 0) this.executedLines.add(line0);
-    // 行号跳跃较大时提示省略了声明/初始化步骤
-    if (prevStep && step.line && prevStep.line && step.line - prevStep.line > 3) {
-      this._mark_setup_lines(prevStep.line - 1, line0);
-      const skipped = step.line - prevStep.line - 1;
-      this._show_skip_toast(`📋 中间 ${skipped} 行为变量声明和初始化，已省略`);
-    }
-    this._highlight_line(line0); this._mark_executed(); this._render_vars(changed);
-    this._render_viz(step, prevStep, prevState);
+    const step = steps[idx];
+    this._apply_step(step, changed);
+    this.currentStep = idx;
+    this._highlight_line(step.line - 1);
+    this._mark_executed();
+    this._render_vars(changed);
+    if (!this.varGrid.childElementCount) this.varGrid.innerHTML = '<span class="idle">当前步骤暂无变量</span>';
+    this._render_viz(step, steps[idx-1], prevState);
     this._render_call_stack();
     this._render_output(idx);
-    document.getElementById('step-cur').textContent = this.currentStep+1;
+    document.getElementById('step-cur').textContent = idx + 1;
     this._sync_controls();
+  }
+
+  redraw() {
+    if (!this.renderer || this.currentStep < 0 || !this.canvas.clientWidth) return;
+    this.renderer.stop_animation();
+    this.renderer.resize();
+    this._render_viz(this.algo.steps[this.currentStep], null, null);
   }
 
   step_forward() {
-    if (this.currentStep >= this.algo.steps.length-1) { this.stop_play(); return; }
-    const skipTo = this._detect_loop_skip();
-    if (skipTo > 0) {
-      const skipped = skipTo - this.currentStep;
-      this.go_to_step(skipTo);
-      this._show_skip_toast(`⏭ 跳过 ${skipped} 步（循环重复）`);
-      return;
-    }
-    this.go_to_step(this.currentStep+1);
-    if (this.currentStep >= this.algo.steps.length-1) this.stop_play();
+    if (this.currentStep >= this.algo.steps.length - 1) return this.stop_play();
+    const skipTo = this.playing && !this.breakpoints.size ? this._detect_loop_skip() : -1;
+    if (skipTo > 0) this._show_skip_toast('跳过 ' + (skipTo - this.currentStep) + ' 步重复循环');
+    this.go_to_step(skipTo > 0 ? skipTo : this.currentStep + 1);
+    if (this.currentStep >= this.algo.steps.length - 1) this.stop_play();
   }
 
-  step_backward() {
-    if (this.currentStep<=0) return;
-    const target=this.currentStep-1;
-    this.reset_state();
+  step_backward() { this.go_to_step(this.currentStep - 1); }
+
+  _rewind() {
+    this.currentStep = -1;
+    this.state = {};
+    this.callStack = [];
+    this.executedLines.clear();
     this.fullArrayState = {};
-    for (const [k, v] of Object.entries(this.algo.initial_data || {})) {
-      if (Array.isArray(v)) this.fullArrayState[k] = [...v];
+    for (const [key, value] of Object.entries(this.algo.initial_data)) {
+      if (Array.isArray(value)) this.fullArrayState[key] = [...value];
     }
-    let prevState = null;
-    for (let i=0;i<=target;i++) {
-      const s=this.algo.steps[i];
-      // 在应用目标步骤前保存快照
-      if (i === target) prevState = this._snapshot_state();
-      Object.entries(s.vars).forEach(([k,v]) => {
-        const info = (this.algo.var_classes || {})[k] || {};
-        if (info.type === 'array' && Array.isArray(v)) {
-          this.state[k] = this._merge_array(k, v);
-        } else {
-          this.state[k] = v;
-        }
-      });
-      if(s.type==='enter')this.callStack.push(s.func); else if(s.type==='exit')this.callStack.pop();
-      const l0=(s.line||0)-1; if(l0>=0) this.executedLines.add(l0);
+    // 重建渲染器，防止回退时复用未来帧的树、图和指针缓存。
+    this.renderer?.stop_animation();
+    this._init_renderer();
+    if (this.renderer) {
+      this.renderer.set_initial_data(this.algo.initial_data);
+      this.renderer.clear();
     }
-    this.currentStep=target; const s=this.algo.steps[this.currentStep];
-    const prevStep = target > 0 ? this.algo.steps[target - 1] : null;
-    const tl0=(s.line||0)-1;
-    this._highlight_line(tl0); this._mark_executed(); this._render_vars(Object.keys(s.vars));
-    this._render_viz(s, prevStep, prevState);
-    this._render_call_stack();
-    this._render_output(this.currentStep);
-    document.getElementById('step-cur').textContent=this.currentStep+1;
-    this._sync_controls();
   }
-
-  reset_state() { this.currentStep=-1; this.state={}; this.callStack=[]; this.executedLines=new Set(); this.stop_play(); }
 
   reset() {
-    this.reset_state();
-    this.fullArrayState = {};
-    for (const [k, v] of Object.entries(this.algo.initial_data || {})) {
-      if (Array.isArray(v)) this.fullArrayState[k] = [...v];
-    }
-    if (this.renderer) {
-      this.renderer.stop_animation();
-      this.renderer.set_initial_data(this.algo.initial_data || {});
-    }
-    this._highlight_line(-1); this.varGrid.innerHTML='';
-    this.ctx.clearRect(0,0,this.canvas.width,this.canvas.height);
-    this.callstackEl.innerHTML='<div class="callstack-title">📚 调用栈</div>';
-    const outputEl = document.getElementById('output-content');
-    if (outputEl) outputEl.innerHTML = '';
-    document.getElementById('step-cur').textContent='0';
-    document.querySelectorAll('.code-line').forEach(el=>el.classList.remove('active','executed'));
-    if (typeof NoVisualizationRenderer !== 'undefined' &&
-        this.renderer instanceof NoVisualizationRenderer) {
-      this.renderer.render({}, null);
-    } else if (this.algo && this.algo.steps && this.algo.steps.length > 0) {
-      this.go_to_step(0);
-    }
-    this._sync_controls();
+    this.stop_play();
+    this._rewind();
+    this.go_to_step(0);
   }
 
   get_speed() { return Math.max(30, 1500 - document.getElementById('speed-slider').value * 147); }
@@ -612,35 +523,29 @@ class TraceEngine {
   }
 
   _show_skip_toast(msg) {
-    let toast = document.getElementById('skip-toast');
-    if (!toast) {
-      toast = document.createElement('div');
-      toast.id = 'skip-toast';
-      toast.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#238636;color:#fff;padding:10px 24px;border-radius:8px;font-size:15px;z-index:9999;opacity:0;transition:opacity .3s;pointer-events:none;';
-      document.body.appendChild(toast);
-    }
+    const toast = document.getElementById('notice');
     toast.textContent = msg;
-    toast.style.opacity = '1';
+    toast.hidden = false;
     clearTimeout(this._skipToastTimer);
-    this._skipToastTimer = setTimeout(() => toast.style.opacity = '0', 2500);
+    this._skipToastTimer = setTimeout(() => toast.hidden = true, 2000);
+  }
+  _update_play_button() {
+    const btn = document.getElementById('btn-play');
+    const end = this.algo && this.currentStep >= this.algo.steps.length - 1;
+    btn.innerHTML = this.playing ? UI.icon('pause') + '暂停' :
+      end ? UI.icon('reset') + '重放' : UI.icon('play') + '播放';
   }
   start_play() {
-    const btn = document.getElementById('btn-play');
     // 已在末尾 → 重放 = 重置 + 播放
     if (this.currentStep >= this.algo.steps.length - 1) {
       this.reset();
     }
     this.playing = true;
-    btn.textContent = '⏸ 暂停';
-    btn.classList.add('btn-active');
+    this._update_play_button();
     this._play_loop();
   }
   stop_play() {
     this.playing = false;
-    const btn = document.getElementById('btn-play');
-    const atEnd = this.algo && this.currentStep >= this.algo.steps.length - 1;
-    btn.textContent = atEnd ? '🔄 重放' : '▶ 播放';
-    btn.classList.remove('btn-active');
     if (this.playTimer) { clearTimeout(this.playTimer); this.playTimer = null; }
     this._sync_controls(false);
   }
@@ -662,10 +567,11 @@ class TraceEngine {
     // 逐步行进到断点（绕过 loopSkip 避免跳过断点行）
     for (let i = this.currentStep + 1; i < this.algo.steps.length; i++) {
       if (this.breakpoints.has((this.algo.steps[i].line || 0) - 1)) {
-        while (this.currentStep < i) this.go_to_step(this.currentStep + 1);
+        this.go_to_step(i);
         return;
       }
     }
+    this._show_skip_toast('后续步骤中没有可到达的断点');
   }
 
   _apply_font_size() {
@@ -673,8 +579,8 @@ class TraceEngine {
     document.documentElement.style.setProperty('--var-font-size', (this.codeFontSize-1)+'px');
     document.documentElement.style.setProperty('--output-font-size', (this.codeFontSize-2)+'px');
   }
-  font_inc() { this.codeFontSize=Math.min(28,this.codeFontSize+1); this._apply_font_size(); localStorage.setItem('dh_font_size',this.codeFontSize); }
-  font_dec() { this.codeFontSize=Math.max(11,this.codeFontSize-1); this._apply_font_size(); localStorage.setItem('dh_font_size',this.codeFontSize); }
+  font_inc() { this.codeFontSize=Math.min(28,this.codeFontSize+1); this._apply_font_size(); DHLearning.put('dh3_font_size',this.codeFontSize); }
+  font_dec() { this.codeFontSize=Math.max(11,this.codeFontSize-1); this._apply_font_size(); DHLearning.put('dh3_font_size',this.codeFontSize); }
 
   _sync_controls(emit = true) {
     const total = this.algo && Array.isArray(this.algo.steps) ? this.algo.steps.length : 0;
@@ -686,6 +592,7 @@ class TraceEngine {
     if (back) back.disabled = atStart;
     if (step) step.disabled = total === 0 || atEnd;
     if (reset) reset.disabled = total === 0 || this.currentStep < 0;
+    this._update_play_button();
     if (!emit) return;
     document.dispatchEvent(new CustomEvent('dh:stepchange', {
       detail: {
