@@ -35,7 +35,7 @@ class BaseRenderer {
     this.animationQueue = [];
     this.currentFrame = null;
     this.resize();
-    window.addEventListener('resize', () => this.resize());
+    // 由播放器统一观察画布尺寸并重绘当前帧，避免切换算法后残留监听。
   }
 
   resize() {
@@ -49,6 +49,16 @@ class BaseRenderer {
 
   clear() {
     this.ctx.clearRect(0, 0, this.width, this.height);
+  }
+
+  show_note(message) {
+    this.clear();
+    this.ctx.save();
+    this.ctx.fillStyle = '#b4c4e1';
+    this.ctx.font = '14px sans-serif';
+    this.ctx.textAlign = 'center';
+    this.ctx.fillText(message, this.width/2, this.height/2, this.width-32);
+    this.ctx.restore();
   }
 
   render(stepData, prevStepData) {
@@ -203,6 +213,8 @@ class ArrayBarRenderer extends BaseRenderer {
     this._lastArrKey = null;
     this._lastTarget = undefined;
     this._wasAllSorted = false;
+    this._pendingSwap = null;
+    this.lastRenderState = null;
     for (const [k, v] of Object.entries(initialData)) {
       if (Array.isArray(v)) {
         this.fullArrayState[k] = [...v];
@@ -377,12 +389,41 @@ class ArrayBarRenderer extends BaseRenderer {
     ctx.restore();
   }
 
+  // 轨迹里的 INF、截断标记等没有数值高度。保留原值，按快照顺序排版。
+  _draw_values(name, values) {
+    const {ctx, width, height} = this;
+    this.clear();
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const gap = 6;
+    const cols = Math.max(1, Math.min(values.length, Math.floor((width - 32) / 70)));
+    const rows = Math.ceil(values.length / cols);
+    const w = Math.min(104, (width - 32) / cols);
+    const h = Math.min(52, (height - 64) / Math.max(1, rows));
+    const top = (height - rows * h) / 2 + 16;
+    ctx.fillStyle = '#a6cfff';
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText(name, width / 2, top - 22);
+    values.forEach((value,i) => {
+      const x = (width - cols * w) / 2 + i % cols * w;
+      const y = top + Math.floor(i / cols) * h;
+      ctx.fillStyle = '#293b5a';
+      this._round_rect(ctx,x+gap/2,y+gap/2,w-gap,h-gap,6);
+      ctx.fill();
+      ctx.fillStyle = typeof value === 'number' ? '#f1f6ff' : '#ffd475';
+      ctx.font = 'bold ' + Math.min(15,h*.55) + 'px monospace';
+      ctx.fillText(String(value),x+w/2,y+h/2,w-gap-6);
+    });
+    ctx.restore();
+  }
+
   render(stepData, prevStepData) {
     this.stop_animation();
     const vars = stepData.vars || {};
     const arrKey = this._find_array_key(vars, stepData);
     if (!arrKey) {
-      this.clear();
+      this.show_note(vars.phase || '当前步骤暂无数组快照');
       return;
     }
 
@@ -392,6 +433,12 @@ class ArrayBarRenderer extends BaseRenderer {
       this._lastArrKey = arrKey;
     }
     const mergedArr = this._merge_array(arrKey, vars[arrKey]);
+    if (mergedArr.some(value => !Number.isFinite(value) || value < 0)) {
+      this.lastRenderState = null;
+      this._pendingSwap = null;
+      this._draw_values(arrKey, mergedArr);
+      return;
+    }
     const action = this._infer_action(stepData, prevStepData);
     const pointers = this._extract_pointers(vars);
     const sortedRange = this._infer_sorted_range(stepData, vars, mergedArr.length);
@@ -981,7 +1028,7 @@ class LinkedListRenderer extends BaseRenderer {
     }
 
     if (!listKey || !Array.isArray(list) || list.length === 0) {
-      this.clear();
+      this.show_note(stepData.vars?.phase || '当前步骤暂无链表快照');
       return;
     }
 
@@ -1389,7 +1436,7 @@ class TreeRenderer extends BaseRenderer {
       tree = this.lastTree;
     }
     if (!tree) {
-      this.clear();
+      this.show_note(stepData.vars?.phase || '当前步骤暂无树快照');
       return;
     }
     this.lastTree = tree;
@@ -1542,12 +1589,15 @@ class GridRenderer extends BaseRenderer {
     this.stop_animation();
     const vars = stepData.vars || {};
     const gridKey = this._find_grid_key(vars, stepData);
-    if (!gridKey) { this.clear(); return; }
+    if (!gridKey) { this.show_note(vars.phase || '当前步骤暂无表格快照'); return; }
 
     const grid = this._effective_grid(vars[gridKey], vars);
     const rows = grid.length;
     const cols = rows > 0 ? grid[0].length : 0;
-    if (rows === 0 || cols === 0 || rows > 20 || cols > 20) { this.clear(); return; }
+    if (rows === 0 || cols === 0 || rows > 20 || cols > 20) {
+      this.show_note(rows && cols ? '表格超过绘制范围，请查看变量状态' : '当前表格为空');
+      return;
+    }
 
     const layout = this._compute_layout(rows, cols);
     const { cellSize: s, ox, oy } = layout;
@@ -1932,7 +1982,7 @@ class GraphRenderer extends BaseRenderer {
     if (graphKey) this.lastGraph = vars[graphKey];
     const graph = graphKey ? vars[graphKey] : this.lastGraph;
     if (!graph || !Array.isArray(graph.edges)) {
-      this.clear();
+      this.show_note(stepData.vars?.phase || '当前步骤暂无图快照');
       return;
     }
 
@@ -2065,7 +2115,7 @@ class BipartiteGraphRenderer extends BaseRenderer {
     if (key) this.lastGraph = vars[key];
     const graph = key ? vars[key] : this.lastGraph;
     if (!graph || !Array.isArray(graph.edges)) {
-      this.clear();
+      this.show_note(stepData.vars?.phase || '当前步骤暂无图快照');
       return;
     }
 
@@ -2140,7 +2190,7 @@ class ConceptRenderer extends BaseRenderer {
   render(stepData, prevStepData) {
     const concept = this._get_concept(stepData.vars || {});
     if (!concept) {
-      this.clear();
+      this.show_note(stepData.vars?.phase || '当前步骤暂无概念动画快照');
       return;
     }
     this.clear();

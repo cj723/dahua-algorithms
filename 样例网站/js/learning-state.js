@@ -2,11 +2,12 @@
 (function () {
   'use strict';
 
-  const STORAGE_KEY = 'dh_learning_state_v2';
+  const STORAGE_KEY = 'dh_learning_state_v3';
 
   function emptyState() {
     return {
-      version: 2,
+      version: 3,
+      favorites: [],
       completedDemos: [],
       visitedChapters: [],
       last: null,
@@ -16,6 +17,7 @@
   function normalize(raw) {
     const state = emptyState();
     if (!raw || typeof raw !== 'object') return state;
+    state.favorites = Array.isArray(raw.favorites) ? raw.favorites.filter(v => typeof v === "string") : [];
     state.completedDemos = Array.isArray(raw.completedDemos)
       ? [...new Set(raw.completedDemos.filter(value => typeof value === 'string'))]
       : [];
@@ -33,17 +35,27 @@
     return state;
   }
 
+  // 仅首次读取同源 v2 进度，以后独立保存。禁用本地存储时仍可播放。
+  const memory = new Map();
+  function get(key) {
+    if (memory.has(key)) return memory.get(key);
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function put(key, value) {
+    try { localStorage.setItem(key, value); memory.delete(key); }
+    catch { memory.set(key, String(value)); }
+  }
   function load() {
     try {
-      return normalize(JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'));
-    } catch (_) {
-      return emptyState();
-    }
+      const raw = get(STORAGE_KEY);
+      if (raw !== null) return normalize(JSON.parse(raw));
+      return save(JSON.parse(get('dh_learning_state_v2') || 'null'));
+    } catch { return emptyState(); }
   }
 
   function save(state) {
     const normalized = normalize(state);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    put(STORAGE_KEY, JSON.stringify(normalized));
     return normalized;
   }
 
@@ -98,13 +110,11 @@
   }
 
   function reset() {
-    localStorage.removeItem(STORAGE_KEY);
-    // 清除旧版“访问即通关”数据，避免再次造成误解。
-    localStorage.removeItem('algoProgress');
-    return emptyState();
+    return save({...emptyState(), favorites: load().favorites});
   }
 
   window.DHLearning = {
+    get, put,
     STORAGE_KEY,
     load,
     save,

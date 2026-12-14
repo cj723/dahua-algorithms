@@ -1,0 +1,42 @@
+:root {
+  color-scheme:dark;
+  --bg:#0b1127; --panel:#151e37; --line:#2b3653; --ink:#f2f5ff;
+  --muted:#a6b4d2; --gold:#ffd475; --sky:#86c5ff; --good:#6de8b2;
+  font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  color:var(--ink); background:var(--bg);
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p {margin:0}
+button,input,select {font:inherit;color:inherit}
+button,summary {cursor:pointer}
+button {border:none;background:none;padding:0}
+button:disabled {opacity:.38;cursor:default}
+a {text-decoration:none;color:inherit}
+[hidden] {display:none!important}
+:focus-visible {outline:2px solid var(--gold);outline-offset:3px}
+::selection {background:#41517d}
+.icon {width:1.24em;height:1.24em;flex-shrink:0;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.btn,.brand,.iconbtn,.row {display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.brand {font-size:22px;font-weight:800;letter-spacing:1px;gap:11px}
+.brand img {width:35px}
+.btn,.iconbtn {border-radius:9px;min-height:36px;padding:0 12px;color:var(--muted);font-size:14px}
+.iconbtn {padding:0;width:36px;font-size:16px;flex-shrink:0}
+.btn:not(:disabled):hover,.iconbtn:not(:disabled):hover {color:var(--ink);background:#ffffff0c}
+.btn.gold {color:#301d09;font-weight:700;background:linear-gradient(#ffdf86,#ffbf4a);border:1px solid #ffe497;box-shadow:0 3px #ca812d,0 6px 20px #30150233}
+.btn.gold:hover {background:#ffe19a;color:#241707}
+.bookmarked,.bookmarked:hover {color:var(--gold)!important}
+.bookmarked .icon {fill:currentColor}
+kbd {font:13px/1.5 ui-monospace,monospace;padding:0 6px;border:1px solid #425071;border-radius:5px;color:var(--muted)}
+dialog {background:var(--panel);color:var(--ink);border:1px solid #41527a;border-radius:16px;padding:0;width:min(580px,94vw);box-shadow:0 28px 95px #0008}
+dialog::backdrop {background:#05091bcc;backdrop-filter:blur(5px)}
+body:has(dialog[open]) {overflow:hidden}
+.find-field {display:flex;align-items:center;gap:12px;padding:13px 17px;border-bottom:1px solid var(--line);color:var(--muted)}
+.find-field input {background:none;border:0;flex:1;min-width:0;font-size:16px;color:var(--ink);outline:none}
+.find-list {overflow:auto;max-height:60dvh;padding:8px}
+.find-list a {display:flex;justify-content:space-between;align-items:center;gap:14px;padding:11px;border-radius:8px}
+.find-list a[aria-selected="true"] {background:#29385a;color:var(--gold)}
+.find-list small {color:var(--muted);text-align:right;max-width:46%}
+.empty {text-align:center;color:var(--muted);padding:50px 12px}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
