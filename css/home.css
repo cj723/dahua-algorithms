@@ -11,14 +11,21 @@ nav a[aria-current]::after {content:"";position:absolute;inset:auto 0 -1px;heigh
 .hero {
   /* 让插画与两侧渐变共用同一宽度，宽屏上始终以地图中线为准。 */
   --scene-width:clamp(1100px,95vw,1310px);
-  --scene-size:var(--scene-width) auto;
   --scene-position:center 38%;
   --shade:linear-gradient(90deg,#0a1230 23%,#0a1230ee 34%,transparent 50%,transparent 86%,#0a1230 100%);
-  background:linear-gradient(#0a123010 78%,var(--bg)),
-    var(--shade) center/var(--scene-width) 100% no-repeat,
-    url(../assets/campus-study.png) var(--scene-position)/var(--scene-size) no-repeat,#0a1230;
+  background:#0a1230;position:relative;isolation:isolate;
   height:clamp(310px,27vw,384px);display:flex;
 }
+.scenery {position:absolute;inset:0;width:var(--scene-width);margin:auto;z-index:-1;pointer-events:none}
+.scenery img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--scene-position)}
+/* 直道的两条分道线、黑板前讨论的两个人都要留在画面里。 */
+.scenery img[data-scene="track"] {object-position:83% 66%}
+@media(min-width:370px) and (max-width:680px){
+  .scenery img[data-scene="chalk"] {object-position:62% center}
+  .scenery img[data-scene="metro"] {object-position:67% center}
+}
+.scenery::after {content:"";position:absolute;inset:0;background:var(--shade)}
+.hero::after {content:"";position:absolute;inset:0;background:linear-gradient(#0a123010 78%,#0b11273d 90%,var(--bg));pointer-events:none;z-index:-1}
 .hero .wrap {padding-bottom:10px}
 .hero h1 {font-size:clamp(42px,4vw,66px);font-weight:900;letter-spacing:.05em;color:#fff8e2;line-height:1.38;text-shadow:0 4px 0 #40386c,0 5px 22px #060d33}
 .hero h1 svg {width:.85em;vertical-align:top;margin:0 0 0 .24em;shape-rendering:crispEdges}
@@ -80,7 +87,7 @@ footer.wrap {border-top:1px solid var(--line);color:var(--muted);font-size:14px;
   .wrap {width:92%}
   .search {width:205px}
   .top .wrap {gap:4vw}
-  .hero {--scene-width:100%;--scene-size:cover;--scene-position:80% center;--shade:linear-gradient(90deg,#0a1230 10%,#0a1230aa 34%,transparent 56%)}
+  .hero {--scene-width:100%;--scene-position:80% center;--shade:linear-gradient(90deg,#0a1230 10%,#0a1230aa 34%,transparent 56%)}
   .atlas {--cols:4;--size:61px;--gap:164px}
   .progress {gap:13px;padding:0 14px}
   .group {grid-template-columns:1fr 1fr}
