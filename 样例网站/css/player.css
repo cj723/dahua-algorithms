@@ -165,3 +165,84 @@ canvas {min-height:360px;min-width:340px}
   main {gap:10px;padding-block:10px;grid-template-rows:minmax(0,1fr) clamp(105px,17vh,138px)}
   footer {padding-block:10px 12px}
 }
+
+/* 画布、标题和模式选择组成一个整体。 */
+.animation {background:#0e172e;border-color:#334565}
+.animation .panelHead {gap:12px;justify-content:space-between}
+#demoTitle {min-width:0;display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+#demoTitle .icon {margin-right:8px}
+#mode-tabs:not(:empty) {display:flex;align-items:stretch;gap:3px;border-radius:10px;background:#0c152d;border:1px solid #486287;padding:3px}
+#mode-tabs .btn {font-size:14px;font-weight:600;padding:0 15px;min-height:32px;gap:7px;color:#d1e3ff}
+#mode-tabs .btn .icon {color:#80caff}
+#mode-tabs .btn[aria-pressed=true] {background:linear-gradient(115deg,#b0eaff,#79c6ff);color:#092240;box-shadow:0 1px 7px #54b8ff33}
+#mode-tabs .btn[aria-pressed=true] .icon {color:inherit}
+#mode-tabs .btn[aria-pressed=false]:hover {background:#273e68;color:white}
+#expand {flex-shrink:0}
+.stage {background:radial-gradient(ellipse at 48% 43%,#1a315280,transparent 76%),radial-gradient(#a0c6ff13 .85px,transparent 1px) center/20px 20px;scrollbar-color:#41567b transparent;scrollbar-width:thin}
+#viz-canvas {min-width:0;min-height:320px}
+@media(min-width:901px){
+  .animation .panelHead {height:56px;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  #demoTitle {margin-right:0;justify-self:stretch}
+  #expand {grid-column:3;justify-self:end}
+  #mode-tabs .btn {height:34px}
+  .animation .panelHead:has(#mode-tabs:empty) {grid-template-columns:1fr auto auto}
+  .animation .panelHead:has(#mode-tabs:not(:empty)) #demoTitle .icon {display:none}
+}
+@media(min-width:901px) and (max-width:1120px){
+  #mode-tabs .btn {padding-inline:9px;font-size:13px}
+  .animation .panelHead {gap:7px;height:50px;grid-template-columns:minmax(0,1fr) auto auto}
+}
+@media(max-width:900px){
+  #mode-tabs:not(:empty) {width:auto;margin-inline:auto}
+  #mode-tabs .btn {padding:0 12px;min-height:30px;font-size:13px}
+  .focus .animation .panelHead:has(#mode-tabs:not(:empty)) {flex-wrap:wrap;height:auto;padding-block:4px;gap:4px}
+  .focus #demoTitle {max-width:calc(100% - 106px)}
+  .focus #mode-tabs {order:3;width:100%;justify-content:center}
+  .focus #mode-tabs .btn {flex:1}
+}
+@media(max-width:580px){
+  #mode-tabs:not(:empty) {width:100%}
+  #mode-tabs .btn {max-width:none}
+}
+
+#compact-option {display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink)}
+#compact-play {accent-color:var(--gold);width:16px;height:16px}
+#step-gap {color:var(--gold);font-size:12px;flex-shrink:0;white-space:nowrap}
+.variables h2 {flex-shrink:0}
+.var-changed {border-color:#c39b50}
+.var-changed .var-val {color:#ffdc89}
+
+.stage .scene {height:100%;min-height:320px;position:relative}
+#start-trace {position:absolute;bottom:7%;left:50%;transform:translateX(-50%);height:42px;padding:0 22px;gap:8px;font-size:16px;font-weight:650}
+#start-trace:active {transform:translate(-50%,1px)}
+
+/* 小结与最后一步共用原有画布区域，不移动时间轴或改写执行状态。 */
+#recap {
+  position:absolute;inset:0;overflow:auto;display:flex;container-type:inline-size;
+  background:radial-gradient(ellipse at 50% 42%,#1c3456aa,transparent 78%),
+    radial-gradient(#a0c6ff13 .85px,transparent 1px) center/20px 20px,#0e172e;
+  scrollbar-color:#41567b transparent;
+}
+.recap-content {
+  margin:auto;text-align:center;width:min(100%,45em);padding:1.1em 1.65em;
+  font-size:clamp(16px,2.05cqw,25px);line-height:1.7;overflow-wrap:anywhere;
+}
+#recap-title {color:var(--good);font-size:.94em;font-weight:600;gap:.5em}
+#recap-title .icon {border-radius:50%;background:#53ddae20;padding:.14em;stroke-width:2.6;width:1.45em;height:1.45em}
+#recap-question {margin:.65em auto 0;color:#c0d0ea;text-wrap:balance}
+#recap-answer {margin:.62em auto .48em;font-size:1.55em;font-weight:700;line-height:1.38;color:var(--gold);text-wrap:balance}
+#recap-reason {max-width:34em;margin:auto;color:#e0eafd;text-wrap:pretty}
+#recap-close {margin-top:1.55em;border:1px solid #446182;background:#172a46;color:#b3dfff;font-size:.9em;padding:.45em 1.05em}
+#recap-close:hover {background:#203b60;color:#fff}
+#recap-open {width:40px;padding:0;color:var(--good);background:#53ddae18;font-weight:600;min-height:40px}
+#recap-open:hover {background:#53ddae30}
+@container (max-width:560px){
+  .recap-content {padding:14px 16px;font-size:15px;line-height:1.62}
+  #recap-answer {font-size:1.31em}
+  #recap-reason {text-align:left}
+  #recap-close {margin-top:1.15em}
+}
+@media(prefers-reduced-motion:no-preference){
+  #recap {animation:recap-in .24s ease-out}
+  @keyframes recap-in {from{opacity:0}}
+}

@@ -19,15 +19,14 @@ class TraceEngine {
     this.executedLines = new Set();
     this.renderer = null;
     this.prevStepData = null;
-    this.fullArrayState = {};  // 维护完整数组状态（workaround for auto_instrument sizeof bug）
+    this.omitted = 0;
 
     this.codeFontSize = parseInt(DHLearning.get('dh3_font_size')) || 15;
     this._apply_font_size();
-    this.loopSkipConfig = { windowSize: 6, minRepeat: 4, skipAhead: 10, minStepsToSkip: 15 };
   }
 
   // ===== 加载算法 =====
-  load(algo) {
+  load(algo,position) {
     const meta = algo.meta || {};
     if (!algo.source) algo.source = meta.source_lines || [];
     if (!algo.track_vars) algo.track_vars = meta.track_vars || {};
@@ -47,108 +46,23 @@ class TraceEngine {
       }
     }
     this.algo = algo;
+    document.getElementById('compact-option').hidden = !algo.recorded;
     this.breakpoints.clear();
     this.showSecondary = false;
     this.codeBody.scrollTo(0, 0);
     this._init_code_panel();
     document.getElementById('step-total').textContent = algo.steps.length;
-    this.reset();
-  }
-
-  // 合并部分数组到完整数组状态
-  _merge_array(key, partialArr) {
-    if (!this.fullArrayState[key]) {
-      if (Array.isArray(partialArr)) this.fullArrayState[key] = [...partialArr];
-      return partialArr;
-    }
-    const full = this.fullArrayState[key];
-    if (!Array.isArray(partialArr)) return full;
-    if (partialArr.length >= full.length) {
-      this.fullArrayState[key] = [...partialArr];
-      return partialArr;
-    }
-    // 部分数组：从索引 0 开始替换（workaround for auto_instrument sizeof bug）
-    const merged = [...full];
-    for (let i = 0; i < partialArr.length; i++) {
-      merged[i] = partialArr[i];
-    }
-    this.fullArrayState[key] = merged;
-    return merged;
+    // 恢复进度时直接画上次的快照，避免问题预览短暂闪现。
+    if (position>=0) {
+      this.stop_play();
+      this._rewind();
+      this.go_to_step(Math.min(position,algo.steps.length-1));
+    } else this.reset();
   }
 
   _init_renderer() {
     this.prevStepData = null;
-    if (!this.algo) return;
-    const rendererType = this._infer_renderer_type();
-    if (rendererType === 'concept' && typeof ConceptRenderer !== 'undefined') {
-      this.renderer = new ConceptRenderer(this.canvas.id);
-    } else if (rendererType === 'string_match' && typeof StringMatchRenderer !== 'undefined') {
-      this.renderer = new StringMatchRenderer(this.canvas.id);
-    } else if (rendererType === 'bipartite' && typeof BipartiteGraphRenderer !== 'undefined') {
-      this.renderer = new BipartiteGraphRenderer(this.canvas.id);
-    } else if (rendererType === 'graph' && typeof GraphRenderer !== 'undefined') {
-      this.renderer = new GraphRenderer(this.canvas.id);
-    } else if (rendererType === 'grid' && typeof GridRenderer !== 'undefined') {
-      this.renderer = new GridRenderer(this.canvas.id);
-    } else if (rendererType === 'tree' && typeof TreeRenderer !== 'undefined') {
-      this.renderer = new TreeRenderer(this.canvas.id);
-    } else if (rendererType === 'list' && typeof LinkedListRenderer !== 'undefined') {
-      this.renderer = new LinkedListRenderer(this.canvas.id);
-    } else if (rendererType === 'array' && typeof ArrayBarRenderer !== 'undefined') {
-      this.renderer = new ArrayBarRenderer(this.canvas.id);
-    } else if (rendererType === 'scalar' && typeof ScalarStateRenderer !== 'undefined') {
-      this.renderer = new ScalarStateRenderer(this.canvas.id);
-    } else if (typeof NoVisualizationRenderer !== 'undefined') {
-      this.renderer = new NoVisualizationRenderer(this.canvas.id, this._viz_empty_reason());
-    } else {
-      this.renderer = null;
-    }
-  }
-
-  _infer_renderer_type() {
-    const varClasses = this.algo.var_classes || {};
-    const has_step_value = (name, predicate) =>
-      (this.algo.steps || []).some(s => predicate((s.vars || {})[name]));
-
-    for (const type of ['concept', 'string_match', 'bipartite', 'graph', 'grid', 'tree', 'list', 'array']) {
-      for (const [name, info] of Object.entries(varClasses)) {
-        if (!info || info.type !== type) continue;
-        if (type === 'concept' && has_step_value(name, v => v && typeof v === 'object' && !Array.isArray(v) && typeof v.kind === 'string')) return 'concept';
-        if (type === 'string_match' && has_step_value(name, v => v && typeof v === 'object' && !Array.isArray(v) && typeof v.text === 'string' && typeof v.pattern === 'string')) return 'string_match';
-        if (type === 'bipartite' && has_step_value(name, v => v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.edges) && Number.isFinite(Number(v.left)) && Number.isFinite(Number(v.right)))) return 'bipartite';
-        if (type === 'graph' && has_step_value(name, v => v && typeof v === 'object' && !Array.isArray(v) && Array.isArray(v.edges))) return 'graph';
-        if (type === 'grid' && has_step_value(name, v => Array.isArray(v) && Array.isArray(v[0]))) return 'grid';
-        if (type === 'tree' && has_step_value(name, v => this._is_tree_snapshot(v))) return 'tree';
-        if (type === 'list' && has_step_value(name, Array.isArray)) return 'list';
-        if (type === 'array' && has_step_value(name, v => Array.isArray(v) && !Array.isArray(v[0]))) return 'array';
-      }
-    }
-
-    for (const v of Object.values(this.algo.initial_data || {})) {
-      if (Array.isArray(v) && Array.isArray(v[0])) return 'grid';
-      if (Array.isArray(v)) return 'array';
-    }
-    const hasScalarValue = (this.algo.steps || []).some(s =>
-      Object.entries(s.vars || {}).some(([name, value]) => {
-        if (Array.isArray(value)) return false;
-        const info = varClasses[name] || {};
-        return info.category !== 'hidden';
-      })
-    );
-    if (hasScalarValue) return 'scalar';
-    return null;
-  }
-
-  _is_tree_snapshot(value) {
-    if (value === null) return true;
-    if (!Array.isArray(value) || value.length !== 3) return false;
-    return !Array.isArray(value[0]) && this._is_tree_snapshot(value[1]) && this._is_tree_snapshot(value[2]);
-  }
-
-  _viz_empty_reason() {
-    const vars = Object.values(this.algo.var_classes || {});
-    if (vars.length === 0) return '当前轨迹没有变量分类数据';
-    return '当前轨迹没有可显示的变量快照';
+    this.renderer = new Stage.Player(this.canvas, this.algo.recorded ? 'trace' : 'concept', this.algo);
   }
 
   _init_code_panel() {
@@ -199,7 +113,7 @@ class TraceEngine {
       t.classList.add('active');
       const c = this.codeBody;
       const top = t.offsetTop;
-      if (top < c.scrollTop || top > c.scrollTop + c.clientHeight - 30) c.scrollTop = top - c.clientHeight / 3;
+      if (top < c.scrollTop || top + t.offsetHeight > c.scrollTop + c.clientHeight) c.scrollTop = top - c.clientHeight / 3;
     }
   }
 
@@ -209,127 +123,78 @@ class TraceEngine {
     });
   }
 
-  _render_vars(changedKeys) {
-    const classes = this.algo.var_classes || {};
-    this.varGrid.innerHTML = '';
-    const primary = [], secondary = [];
-
-    Object.entries(this.state).forEach(([k, v]) => {
-      const info = classes[k] || {};
-      const category = info.category || 'secondary';
-      const isArray = info.type === 'array';
-
-      if (isArray && Array.isArray(v)) {
-        // 大数组（>30元素）折叠显示摘要
-        const isLarge = v.length > 30;
-        if (isLarge) {
-          const displayVal = `[${v.length}项] ${v.slice(0, 5).join(',')}...${v.slice(-3).join(',')}`;
-          const item = { name: k, val: displayVal, changed: changedKeys.includes(k), isArray: true, isLarge: true };
-          if (category === 'primary') primary.push(item); else secondary.push(item);
-        } else {
-          // 小数组展开显示每个元素
-          const items = [];
-          v.forEach((val, idx) => {
-            const displayVal = this._format_value(`${k}[${idx}]`, val, info);
-            const changed = changedKeys.includes(k);
-            const hl = this.state.mid===idx||this.state.left===idx||this.state.right===idx
-              ||this.state.low===idx||this.state.high===idx||this.state.curr===idx
-              ||this.state.i===idx||this.state.j===idx;
-            items.push({ key: `${k}[${idx}]`, val: displayVal, changed, highlight: hl });
-          });
-          if (category === 'primary') {
-            primary.push({ name: k, items, isArray: true });
-          } else {
-            secondary.push({ name: k, items, isArray: true });
-          }
-        }
-      } else {
-        const changed = changedKeys.includes(k);
-        const displayVal = this._format_value(k, v, info);
-        if (displayVal === undefined) return;
-        const item = { name: k, val: displayVal, changed, isArray: false };
-        if (category === 'primary') {
-          primary.push(item);
-        } else {
-          secondary.push(item);
-        }
-      }
-    });
-
-    const renderRow = groups => {
-      const row = document.createElement('div');
-      row.className = 'var-row';
-      for (const group of groups) {
-        for (const item of group.items || [group]) {
-          const cell = document.createElement('div');
-          cell.className = 'var-item' + (item.changed ? ' var-changed' : '') + (item.highlight ? ' var-highlight' : '');
-          const name = document.createElement('span'), value = document.createElement('span');
-          name.className = 'var-name';
-          value.className = 'var-val';
-          name.textContent = item.key || item.name;
-          value.textContent = String(item.val);
-          cell.append(name,' = ',value);
-          row.append(cell);
-        }
-      }
-      return row;
+  _render_vars(changedKeys, before) {
+    const classes = this.algo.var_classes;
+    const data = this.state;
+    const step = this.algo.steps[this.currentStep];
+    const fields = document.createDocumentFragment();
+    const focus = document.createDocumentFragment();
+    const arrays = document.createDocumentFragment();
+    const extras = document.createDocumentFragment();
+    const add = (parent,key,v,changed,hot=false) => {
+      const item = document.createElement('div');
+      item.className = 'var-item'+(changed?' var-changed':'')+(hot?' var-highlight':'');
+      const name=document.createElement('span'),value=document.createElement('span');
+      name.className='var-name';
+      value.className='var-val';
+      name.textContent=key;
+      value.textContent=v;
+      item.append(name,' = ',value);
+      parent.append(item);
     };
-    if (primary.length) this.varGrid.append(renderRow(primary));
-    if (secondary.length) {
-      const toggle = document.createElement('button');
-      const row = renderRow(secondary);
-      toggle.className = 'var-toggle';
-      const update = () => {
-        row.hidden = !this.showSecondary;
-        toggle.setAttribute('aria-expanded', String(this.showSecondary));
-        toggle.textContent = (row.hidden ? '▸' : '▾') + ' 其他变量 (' + row.childElementCount + ')';
+    const pointer = key => ['prev','curr','nextTemp','slow','fast'].includes(key);
+    const format = v => typeof v==='number' && !Number.isInteger(v) ? String(Number(v.toPrecision(7))) : v??'·';
+    for (const [key,value] of Object.entries(data)) {
+      if(key==='concept'||key==='cut'||classes[key]?.category==='hidden') continue;
+      const changed=changedKeys.includes(key);
+      if (!Array.isArray(value)) {
+        let label=format(value);
+        if(data.list && (pointer(key)||key==='entry')) label=value<0?'NULL':'节点 '+data.list[value];
+        else if (this.algo.recorded && pointer(key) && ['reverse_list','find_middle','find_kth_from_end','detect_cycle'].includes(step.func) && typeof value==='number') label='节点 '+value;
+        else if(value && typeof value==='object') label=JSON.stringify(value);
+        if(key!=='phase')add(fields,key==='_return'?'返回值':key,label,changed);
+        continue;
+      }
+      if(classes[key]?.type==='tree'){
+        add(arrays,key,value[0]+'（根节点）',changed);
+        continue;
+      }
+      const grid=Array.isArray(value[0]);
+      const rows=grid?value:[value];
+      const big=grid || value.length>15;
+      for (const [r,row] of rows.entries()) for (const [j,v] of row.entries()) {
+        const prev=grid?before[key]?.[r]?.[j]:before[key]?.[j];
+        const diff=prev!==v && changed;
+        const write=step.write;
+        const hot=write ? write[0]===key && write[1].at(-1)===j && (!grid || write[1][0]===r)
+          : data.concept?.kind==='dp_rolling' && ['dp','tails'].includes(key) ? data.concept.active?.includes(j)
+          : grid ? data.i===r && (data.j??data.w)===j
+          : (data.concept?.compare || [data.mid,data.left,data.right,data.i,data.j]).includes(j);
+        const important=hot || (diff && before[key]!==undefined && !grid && value.length<=30);
+        add(hot?focus:big && !important?extras:arrays,key+(grid?'['+r+']':'')+'['+j+']',format(v),diff,hot);
+      }
+    }
+    const row=document.createElement('div');
+    row.className='var-row';
+    row.append(focus, fields, arrays);
+    if(data.phase)add(row,'说明',data.phase,false);
+    this.varGrid.replaceChildren();
+    if(row.childElementCount)this.varGrid.append(row);
+    if(extras.childElementCount){
+      const toggle=document.createElement('button');
+      const more=document.createElement('div');
+      more.className='var-row';
+      more.append(extras);
+      toggle.className='var-toggle';
+      const update=()=>{
+        more.hidden=!this.showSecondary;
+        toggle.setAttribute('aria-expanded',String(this.showSecondary));
+        toggle.textContent=(more.hidden?'▸':'▾')+' 其他变量 ('+more.childElementCount+')';
       };
-      toggle.onclick = () => { this.showSecondary = !this.showSecondary; update(); };
+      toggle.onclick=()=>{this.showSecondary=!this.showSecondary;update()};
       update();
-      this.varGrid.append(toggle,row);
+      this.varGrid.append(toggle,more);
     }
-  }
-
-  _format_value(name, value, info) {
-    if (value === null) return 'null';
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      if (info && info.type === 'concept') {
-        return value.kind === 'convex_hull' ? '凸包动画' : value.kind === 'euclid' ? '辗转相除动画' : '概念动画';
-      }
-      if (info && info.type === 'string_match') {
-        return '字符串匹配视图';
-      }
-      if (Array.isArray(value.edges) && value.nodes !== undefined) {
-        return `${value.nodes}点/${value.edges.length}边`;
-      }
-      return '[对象]';
-    }
-    if (Array.isArray(value)) return `[${value.length}项]`;
-    if (typeof value !== 'number') return value;
-    if (value <= -100000) return `节点${-value - 100000}`;
-    if (value === -1 && this._is_pointer_like_name(name)) return 'NULL';
-    if (value === 2147483647 || value >= 999999) return 'INF';
-    if (value === -2147483648) return '-INF';
-    if (this._looks_like_raw_address(name, value, info)) return '地址';
-    return value;
-  }
-
-  _is_pointer_like_name(name) {
-    return /^(head|tail|cur|curr|current|prev|next|nextTemp|slow|fast|p|q|root|node)$/i.test(String(name));
-  }
-
-  _looks_like_raw_address(name, value, info) {
-    const abs = Math.abs(value);
-    if (abs < 1000000) return false;
-    const lower = String(name).toLowerCase();
-    const pointerNames = [
-      'ptr', 'node', 'root', 'head', 'tail', 'curr', 'current', 'prev', 'next',
-      'queue', 'stack', 'graph', 'parent', 'result', 'res', 'return', 'word',
-      'pattern', 'uf', 'pq'
-    ];
-    if (pointerNames.some(p => lower.includes(p))) return true;
-    if (lower === 'n' && info && info.type === 'scalar') return true;
-    return false;
   }
 
   // 深拷贝状态（数组也拷贝），避免引用共享
@@ -342,7 +207,7 @@ class TraceEngine {
   }
 
   _render_viz(step, prevStep, prevState) {
-    if (!this.renderer || !this.canvas.clientWidth || !this.renderer.width) return;
+    if (!this.renderer) return;
     // 用调用栈推断当前函数（普通 step 没有 func 字段）
     const func = step.func || (this.callStack.length > 0 ? this.callStack[this.callStack.length - 1] : null);
     const stepData = {
@@ -350,12 +215,15 @@ class TraceEngine {
       line: step.line,
       type: step.type,
       func: func,
+      write: step.write,
+      result: step.result,
+      gap: this.omitted,
+      listState: step.listState,
       vars: { ...this.state },
       var_classes: this.algo.var_classes || {},
     };
-    let prevStepData = null;
     if (prevStep && prevState) {
-      prevStepData = {
+      this.prevStepData = {
         step: this.currentStep - 1,
         line: prevStep.line,
         type: prevStep.type,
@@ -364,7 +232,9 @@ class TraceEngine {
         var_classes: this.algo.var_classes || {},
       };
     }
-    this.renderer.render(stepData, prevStepData);
+    // 隐藏画布时也保留前一帧数据，切回动画或进入专注模式时保持高亮一致。
+    if (!this.canvas.clientWidth || !this.renderer.width) return;
+    this.renderer.render(stepData, this.prevStepData, this.playing ? this.get_speed() : 765);
   }
 
   _render_output(stepIdx) {
@@ -400,58 +270,65 @@ class TraceEngine {
     this.callstackEl.scrollLeft = this.callstackEl.scrollWidth;
   }
 
-  // 使用同一个归并过程处理顺序播放、回退、拖动和恢复，不重复应用 enter/exit。
-  _apply_step(step, changed) {
-    if (step.type === 'skip') return;
-    for (const [key,value] of Object.entries(step.vars)) {
-      if (changed && JSON.stringify(this.state[key]) !== JSON.stringify(value)) changed.push(key);
-      const info = this.algo.var_classes[key];
-      this.state[key] = info?.type === 'array' && Array.isArray(value)
-        ? this._merge_array(key, value) : value;
+  // 快照按词法作用域独立保存。跳转、返回函数或回退时不沿用上次调用的局部值。
+  _apply_step(step,changed) {
+    if (changed) for(const [key,v] of Object.entries(step.vars)) {
+      if(JSON.stringify(this.state[key])!==JSON.stringify(v)) changed.push(key);
     }
-    if (step.type === 'enter') this.callStack.push(step.func);
-    else if (step.type === 'exit') this.callStack.pop();
-    if (step.line > 0) this.executedLines.add(step.line - 1);
+    this.state=step.vars;
+    this.callStack=step.stack || [];
+    this.executedLines.add(step.line-1);
   }
 
   go_to_step(idx) {
-    if (!this.algo || idx < 0 || idx >= this.algo.steps.length) return;
-    const steps = this.algo.steps;
-    if (steps[idx].type === 'skip') {
-      this._show_skip_toast('轨迹已省略 ' + steps[idx].skipped + ' 步重复循环');
-      idx += idx < this.currentStep ? -1 : 1;
-    }
-    if (idx === this.currentStep) return;
-    if (idx < this.currentStep) this._rewind();
-    for (let i = this.currentStep + 1; i < idx; i++) this._apply_step(steps[i]);
-    const prevState = this._snapshot_state();
-    const changed = [];
-    const step = steps[idx];
-    this._apply_step(step, changed);
-    this.currentStep = idx;
+    if (idx===-1 && this.algo && !this.algo.recorded && this.currentStep>=0) return this.reset();
+    if (!this.algo || idx<0 || idx>=this.algo.steps.length || idx===this.currentStep) return;
+    const steps=this.algo.steps;
+    const previous=this.currentStep;
+    const backwards=idx<previous;
+    if(backwards) this.executedLines.clear();
+    for(let i=backwards?0:previous+1;i<idx;i++) this.executedLines.add(steps[i].line-1);
+    const prevState=this._snapshot_state();
+    const changed=[];
+    const step=steps[idx];
+    const skipped=this.playing && previous>=0 ? Math.max(0,idx-previous-1) : 0;
+    const sampled=skipped && steps.slice(previous+1,idx+1).some(t=>t.gap);
+    this.omitted=sampled?'中间过程已节选':skipped?'略过 '+skipped+' 步':'';
+    const gap=document.getElementById('step-gap');
+    gap.textContent=this.omitted||(step.gap?(step.loops?'省略 '+step.gap+' 轮':'中间过程已节选'):'');
+    gap.hidden=!gap.textContent;
+    this._apply_step(step,changed);
+    this.currentStep=idx;
     this._highlight_line(step.line - 1);
     this._mark_executed();
-    this._render_vars(changed);
-    if (!this.varGrid.childElementCount) this.varGrid.innerHTML = '<span class="idle">当前步骤暂无变量</span>';
-    this._render_viz(step, steps[idx-1], prevState);
+    this._render_vars(changed,prevState);
+    if (!this.varGrid.childElementCount) {
+      const idle=document.createElement('span');
+      idle.className='idle';
+      idle.textContent=idx===0 && this.algo.recorded?'程序从 main 函数开始，变量会随执行过程显示。':'当前步骤暂无变量';
+      this.varGrid.append(idle);
+    }
+    this._render_viz(step, steps[previous], prevState);
     this._render_call_stack();
     this._render_output(idx);
-    document.getElementById('step-cur').textContent = idx + 1;
     this._sync_controls();
   }
 
   redraw() {
-    if (!this.renderer || this.currentStep < 0 || !this.canvas.clientWidth) return;
+    if (!this.renderer || !this.canvas.clientWidth) return;
     this.renderer.stop_animation();
     this.renderer.resize();
-    this._render_viz(this.algo.steps[this.currentStep], null, null);
+    this._render_viz(this.algo.steps[this.currentStep] || {type:'preview'}, null, null);
   }
 
   step_forward() {
     if (this.currentStep >= this.algo.steps.length - 1) return this.stop_play();
-    const skipTo = this.playing && !this.breakpoints.size ? this._detect_loop_skip() : -1;
-    if (skipTo > 0) this._show_skip_toast('跳过 ' + (skipTo - this.currentStep) + ' 步重复循环');
-    this.go_to_step(skipTo > 0 ? skipTo : this.currentStep + 1);
+    let next=this.currentStep+1;
+    // 自动播放走教学关键帧。断点、单步及详细播放均使用全部已记录步骤。
+    if(this.playing && this.algo.recorded && !this.breakpoints.size && document.getElementById('compact-play').checked) {
+      while(next<this.algo.steps.length-1 && !this.algo.steps[next].auto) next++;
+    }
+    this.go_to_step(next);
     if (this.currentStep >= this.algo.steps.length - 1) this.stop_play();
   }
 
@@ -462,11 +339,7 @@ class TraceEngine {
     this.state = {};
     this.callStack = [];
     this.executedLines.clear();
-    this.fullArrayState = {};
-    for (const [key, value] of Object.entries(this.algo.initial_data)) {
-      if (Array.isArray(value)) this.fullArrayState[key] = [...value];
-    }
-    // 重建渲染器，防止回退时复用未来帧的树、图和指针缓存。
+    this.omitted=0;
     this.renderer?.stop_animation();
     this._init_renderer();
     if (this.renderer) {
@@ -478,56 +351,28 @@ class TraceEngine {
   reset() {
     this.stop_play();
     this._rewind();
-    this.go_to_step(0);
+    if (this.algo.recorded) return this.go_to_step(0);
+    // 理解动画的首帧可能已经做了比较或赋值。预览独立于轨迹，不占用第 1 步。
+    this.codeBody.scrollTo(0,0);
+    this.codeBody.querySelector('.active')?.classList.remove('active');
+    this._mark_executed();
+    document.getElementById('line-hint').hidden=true;
+    document.getElementById('step-gap').hidden=true;
+    this._render_call_stack();
+    this._render_output(-1);
+    this.varGrid.innerHTML='<span class="idle">开始演示后，这里会显示变量的变化。</span>';
+    this._render_viz({type:'preview'},null,null);
+    this._sync_controls();
   }
 
   get_speed() { return Math.max(30, 1500 - document.getElementById('speed-slider').value * 147); }
 
-  _detect_loop_skip() {
-    const cfg = this.loopSkipConfig;
-    const steps = this.algo.steps;
-    const cur = this.currentStep;
-    if (cur < cfg.minStepsToSkip) return -1;
-    const remaining = steps.length - 1 - cur;
-    if (remaining < cfg.minStepsToSkip) return -1;
-    const win = cfg.windowSize;
-    const recent = [];
-    for (let i = cur - win + 1; i <= cur; i++) {
-      if (i < 0) return -1;
-      recent.push(steps[i].line || 0);
-    }
-    let repeatCount = 0;
-    for (let i = cur - win; i >= 0; i--) {
-      let match = true;
-      for (let j = 0; j < win; j++) {
-        if ((steps[i + j].line || 0) !== recent[j]) { match = false; break; }
-      }
-      if (match) repeatCount++;
-      else break;
-    }
-    let futureRepeat = 0;
-    for (let i = cur + 1; i + win - 1 < steps.length; i++) {
-      let match = true;
-      for (let j = 0; j < win; j++) {
-        if ((steps[i + j].line || 0) !== recent[j]) { match = false; break; }
-      }
-      if (match) futureRepeat++;
-      else break;
-    }
-    if (repeatCount >= cfg.minRepeat && futureRepeat >= cfg.minRepeat) {
-      const jumpSteps = win * cfg.skipAhead;
-      const target = Math.min(cur + jumpSteps, steps.length - 5);
-      if (target > cur + win) return target;
-    }
-    return -1;
-  }
-
   _show_skip_toast(msg) {
-    const toast = document.getElementById('notice');
-    toast.textContent = msg;
-    toast.hidden = false;
+    const toast=document.getElementById('notice');
+    toast.textContent=msg;
+    toast.hidden=false;
     clearTimeout(this._skipToastTimer);
-    this._skipToastTimer = setTimeout(() => toast.hidden = true, 2000);
+    this._skipToastTimer=setTimeout(()=>toast.hidden=true,1800);
   }
   _update_play_button() {
     const btn = document.getElementById('btn-play');
@@ -564,7 +409,7 @@ class TraceEngine {
       this.stop_play();
   }
   play_to_bp() {
-    // 逐步行进到断点（绕过 loopSkip 避免跳过断点行）
+    // 在全部已记录步骤里找到下一个断点。
     for (let i = this.currentStep + 1; i < this.algo.steps.length; i++) {
       if (this.breakpoints.has((this.algo.steps[i].line || 0) - 1)) {
         this.go_to_step(i);
@@ -584,7 +429,7 @@ class TraceEngine {
 
   _sync_controls(emit = true) {
     const total = this.algo && Array.isArray(this.algo.steps) ? this.algo.steps.length : 0;
-    const atStart = this.currentStep <= 0;
+    const atStart = this.currentStep < (this.algo?.recorded ? 1 : 0);
     const atEnd = total > 0 && this.currentStep >= total - 1;
     const back = document.getElementById('btn-back');
     const step = document.getElementById('btn-step');
