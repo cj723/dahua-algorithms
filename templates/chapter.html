@@ -7,7 +7,7 @@
 <link rel="icon" href="../assets/book.svg">
 <title>__PAGE_TITLE__</title>
 <link rel="stylesheet" href="../css/base.css">
-<link rel="stylesheet" href="../css/player.css">
+<link rel="stylesheet" href="../css/player.css?v=recap2">
 </head>
 <body data-mobile-view="animation">
 <header>
@@ -24,7 +24,7 @@
   <div id="algo-tabs" aria-label="本章算法"></div>
   <button class="iconbtn" id="later" data-icon="right" aria-label="向右滚动算法列表" hidden></button>
   <button class="iconbtn" id="save" aria-label="收藏"></button>
-  <div id="mode-tabs" aria-label="演示模式"></div>
+  <div id="mode-tabs" role="group" aria-label="演示模式"></div>
 </section>
 <div class="views">
   <button data-view="animation" data-icon="screen">动画</button>
@@ -47,14 +47,28 @@
       <h2 class="row" id="demoTitle" data-icon="screen"></h2>
       <button class="btn" id="expand" aria-pressed="false"></button>
     </div>
-    <div class="stage"><canvas id="viz-canvas" role="img" aria-label="算法演示"></canvas></div>
+    <div class="stage">
+      <div class="scene">
+        <canvas id="viz-canvas" role="img" aria-label="算法演示"></canvas>
+        <button type="button" id="start-trace" class="btn gold" data-icon="play" hidden><span>开始执行</span></button>
+        <div id="recap" hidden aria-live="polite" aria-labelledby="recap-title" role="region">
+          <div class="recap-content">
+            <h3 id="recap-title" class="row" data-icon="check"><span id="recap-kind">演示小结</span></h3>
+            <p id="recap-question"></p>
+            <p id="recap-answer"></p>
+            <p id="recap-reason"></p>
+            <button type="button" id="recap-close" class="btn" data-icon="screen">查看最后一步</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
   <section class="output">
     <div class="panelHead"><h2 class="row" data-icon="terminal">程序输出</h2></div>
     <div id="output-panel"><div id="output-content" aria-live="polite"></div></div>
   </section>
   <section class="variables">
-    <div class="panelHead"><h2 class="row" data-icon="vars">变量状态</h2><div id="callstack"></div></div>
+    <div class="panelHead"><h2 class="row" data-icon="vars">变量状态</h2><span id="step-gap" role="status" hidden></span><div id="callstack"></div></div>
     <div id="var-grid"></div>
   </section>
 </main>
@@ -64,16 +78,18 @@
     <button class="iconbtn" id="btn-back" data-icon="back" aria-label="上一步" title="上一步 (←)"></button>
     <button class="btn gold" id="btn-play" title="播放或暂停 (空格)">播放</button>
     <button class="iconbtn" id="btn-step" data-icon="step" aria-label="下一步" title="下一步 (→)"></button>
+    <button type="button" class="btn" id="recap-open" hidden aria-controls="recap" title="查看小结 (→)">小结</button>
   </div>
   <div class="timeline row">
     <input type="range" id="seek" min="1" value="1" aria-label="跳转到步骤">
-    <span>步骤 <strong id="step-cur">1</strong> / <span id="step-total"></span></span>
+    <span><span id="step-label">步骤 </span><strong id="step-cur">1</strong> / <span id="step-total"></span></span>
   </div>
   <details>
     <summary class="btn" aria-label="播放设置"><span id="speed"></span><span data-icon="settings"></span></summary>
     <div class="options">
       <label for="speed-slider">播放速度 <output id="rate"></output></label>
       <input type="range" id="speed-slider" min="1" max="10" value="5">
+      <label id="compact-option"><input type="checkbox" id="compact-play" checked> 自动略过重复步骤</label>
       <p>空格 播放或暂停　← → 单步<br>R 重置　/ 搜索　Esc 退出专注</p>
     </div>
   </details>
@@ -81,14 +97,19 @@
 </footer>
 <div id="notice" role="status" hidden></div>
 <script src="../js/site-data.js"></script>
-<script src="../js/learning-state.js"></script>
+<script src="../js/learning-state.js?v=recap2"></script>
 <script src="../js/ui.js"></script>
-<script src="../js/engine.js"></script>
-<script src="../js/viz-renderers.js"></script>
+<script src="../js/engine.js?v=recap2"></script>
+<script src="../js/viz-renderers.js?v=recap2"></script>
+<script src="../js/viz-intro.js?v=recap2"></script>
+<script src="../js/viz-sequences.js?v=recap2"></script>
+<script src="../js/viz-graphs.js?v=recap2"></script>
+<script src="../js/viz-models.js?v=recap2"></script>
 <script>
 const CHAPTER_NUM = __CHAPTER_NUM__;
 const ALGOS = __ALGOS_JSON__;
 </script>
-<script src="../js/player.js"></script>
+<script src="../js/recap.js?v=recap2"></script>
+<script src="../js/player.js?v=recap2"></script>
 </body>
 </html>

@@ -64,12 +64,13 @@ function loadAlgorithm(key,mode=null,restore=null) {
   currentMode=raw.modes ? (Object.hasOwn(raw.modes,mode)?mode:raw.defaultMode) : null;
   const active=currentMode ? raw.modes[currentMode] : raw;
   const concept=currentMode==='concept' || (!currentMode && active.steps.some(s=>s.vars?.concept));
-  const position=restore ?? positions.get(key+'|'+currentMode) ?? 0;
+  const position=restore ?? positions.get(key+'|'+currentMode) ?? (concept?-1:0);
   modes.replaceChildren();
   for(const name of Object.keys(raw.modes || {})) {
     const btn=document.createElement('button');
     btn.className='btn';
-    btn.textContent=raw.modeLabels[name];
+    btn.innerHTML=UI.icon(name==='trace'?'code':'screen');
+    btn.append(raw.modeLabels[name]);
     btn.setAttribute('aria-pressed',String(name===currentMode));
     btn.onclick=()=>{
       if(currentMode===name) return;
@@ -95,8 +96,7 @@ function loadAlgorithm(key,mode=null,restore=null) {
   $('#notice').hidden=true;
   $('#var-grid').scrollTop=0;
   $('.stage').scrollTo(0,0);
-  engine.load(active);
-  if(position>0) engine.go_to_step(Math.min(position,active.steps.length-1));
+  engine.load(active,position);
   breakpointLabel();
   try {history.replaceState(null,'',UI.href(CHAPTER_NUM,key))} catch { /* 部分浏览器限制本地文件的地址更新。 */ }
 }
@@ -117,11 +117,18 @@ for(const {key,title} of chapter.algorithms) {
 }
 document.addEventListener('dh:stepchange',({detail})=>{
   const {currentStep,total,atEnd}=detail;
-  if(currentStep<0) return;
+  Recap.update(engine.algo,atEnd,detail.playing);
+  const preview=currentStep<0;
+  const start=$('#start-trace');
+  start.hidden=!(preview || engine.algo.recorded && currentStep===0);
+  start.querySelector('span').textContent=preview?'开始演示':'开始执行';
+  $('#step-label').textContent=preview?'':'步骤 ';
+  $('#step-cur').textContent=preview?'预览':currentStep+1;
+  seek.min=engine.algo.recorded?1:0;
   seek.max=total;
   seek.value=currentStep+1;
-  seek.style.setProperty('--p',((currentStep/Math.max(1,total-1))*100)+'%');
-  seek.setAttribute('aria-valuetext',`第 ${currentStep+1} 步，共 ${total} 步`);
+  seek.style.setProperty('--p',((seek.value-seek.min)/Math.max(1,total-seek.min)*100)+'%');
+  seek.setAttribute('aria-valuetext',(preview?'问题预览':'第 '+(currentStep+1)+' 步')+'，共 '+total+' 步');
   positions.set(currentKey+'|'+currentMode,currentStep);
   const state=DHLearning.updateLast(CHAPTER_NUM,currentKey,currentMode,currentStep);
   if(atEnd && !state.completedDemos.includes(DHLearning.demoId(CHAPTER_NUM,currentKey))) {
@@ -130,13 +137,25 @@ document.addEventListener('dh:stepchange',({detail})=>{
   }
 });
 
+// 窄屏切到代码视图时也要能切回理解动画，专注模式保留同一个模式开关。
+function positionModes() {
+  if (compact.matches && !document.body.classList.contains('focus')) $('.choose').append(modes);
+  else $('#expand').before(modes);
+}
+compact.addEventListener('change',positionModes);
 function focusMode(on) {
   document.body.classList.toggle('focus',on);
+  positionModes();
   $('#expand').innerHTML=UI.icon(on?'shrink':'expand')+(on?'退出专注':'专注模式');
   $('#expand').setAttribute('aria-pressed',String(on));
 }
 $('#expand').onclick=()=>focusMode(!document.body.classList.contains('focus'));
 $('#code-body').addEventListener('click',breakpointLabel);
+$('#start-trace').onclick=()=>{
+  $('#btn-play').focus({preventScroll:true});
+  engine.start_play();
+};
+$('#recap-open').addEventListener('click',()=>setView('animation'));
 $('#btn-play').onclick=()=>engine.playing?engine.stop_play():engine.start_play();
 $('#btn-step').onclick=()=>{engine.stop_play();engine.step_forward()};
 $('#btn-back').onclick=()=>{engine.stop_play();engine.step_backward()};
@@ -156,6 +175,9 @@ tabs.onscroll=scrollButtons;
 seek.oninput=()=>{engine.stop_play();engine.go_to_step(Number(seek.value)-1)};
 document.querySelectorAll('[data-view]').forEach(btn=>btn.onclick=()=>setView(btn.dataset.view));
 
+const compactPlay=$('#compact-play');
+compactPlay.checked=DHLearning.get('dh3_compact')!=='false';
+compactPlay.onchange=()=>DHLearning.put('dh3_compact',String(compactPlay.checked));
 const speed=$('#speed-slider');
 speed.value=DHLearning.get('dh3_speed')||'5';
 function updateSpeed() {
@@ -182,7 +204,7 @@ document.addEventListener('keydown',e=>{
   }
   if(e.target.closest('input,select,textarea,summary,[contenteditable]')) return;
   if(e.key===' ' && e.target.closest('button,a')) return;
-  const selector={' ':'#btn-play',ArrowLeft:'#btn-back',ArrowRight:'#btn-step',r:'#btn-reset'}[e.key.length===1?e.key.toLowerCase():e.key];
+  const selector={' ':'#btn-play',ArrowLeft:'#btn-back',ArrowRight:$('#recap-open').hidden?'#btn-step':'#recap-open',r:'#btn-reset'}[e.key.length===1?e.key.toLowerCase():e.key];
   if(selector) {e.preventDefault();$(selector).click()}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden) engine.stop_play()});

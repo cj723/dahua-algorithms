@@ -84,7 +84,7 @@
       chapter: id,
       algorithm: algorithm || null,
       mode: mode || null,
-      step: Math.max(0, Number(step) || 0),
+      step: Math.max(-1, Number(step) || 0),  // -1 为理解动画的问题预览
     };
     return save(state);
   }
